@@ -46,6 +46,23 @@ curl http://127.0.0.1:8000/v1/chat/completions \
 - 默认无状态：多条 messages 自动拼成上下文，每次走上游新会话
 - 复用上游会话：请求头 `X-Conversation-Id: <id>` 或请求体 `"conversation_id": "<id>"`（首次响应会返回该字段），此时只发最后一条 user 消息
 
+## 每日签到（+200 额度）
+
+活动页「每日签到」已逆向（`setup_auth.py` 生成登录态后可用）：
+
+```powershell
+python checkin.py           # 只查今日状态：是否已签 / 连签天数 / 累计额度
+python checkin.py --claim   # 未签到自动领取；已签到自动跳过（服务端幂等，不会重复发）
+```
+
+接口：查状态 `POST /alice/ug/campaign/v3/detail/`，领取 `POST /alice/ug/campaign/landing/checkin`（`scene=pc_incentive_task_mvp_v3`）。奖励金额以服务端返回为准（活动文案称周一翻倍）。
+
+每日自动领取（Windows 计划任务示例，每天 09:05 执行）：
+
+```powershell
+schtasks /Create /TN "DoubaoWorkCheckin" /SC DAILY /ST 09:05 /F /TR "\"<python路径>\" \"<本项目目录>\checkin.py\" --claim"
+```
+
 ## 登录态刷新
 
 Cookie 有效期约 2 个月。失效时（接口报 401/登录错误）：

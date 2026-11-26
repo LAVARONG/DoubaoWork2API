@@ -1,5 +1,10 @@
 # 更新日志
 
+## 2026-11-26（每日签到）
+
+- 逆向活动页每日签到：查状态 `POST /alice/ug/campaign/v3/detail/`（`tasks[daily_signin].daily_checkin`：checked_in_today/continuous_days/reward 200），领取 `POST /alice/ug/campaign/landing/checkin`（`scene=pc_incentive_task_mvp_v3`，返回 idempotent 幂等）
+- 新增 `checkin.py`：默认只读查状态，`--claim` 未签到才领取、已签到跳过；实测今日已手动领取状态识别正确（连签 1 天、活动累计 250），README 补 Windows 计划任务每日自动领取示例
+
 ## 2026-11-26（开源发布）
 
 - 项目提交至 GitHub；README 顶部新增警告与免责声明（仅供个人学习研究、非官方、风险自担、凭据安全）
