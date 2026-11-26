@@ -1,0 +1,16 @@
+# 更新日志
+
+## 2026-11-26（开源发布）
+
+- 项目提交至 GitHub；README 顶部新增警告与免责声明（仅供个人学习研究、非官方、风险自担、凭据安全）
+- 补齐仓库版 `config.example.json` / `cookies.example.json`，`.gitignore` 强化：忽略真实 `config.json`、日志与打包产物，确保凭据零入库
+
+## 2026-11-26
+
+- 逆向豆包工作（DoubaoWork 2.38.7）对话协议：通过 CDP 抓包定位 `POST /chat/completion` SSE 接口，还原请求体结构、模型切换字段（model_item_key）与 SSE 增量拼接规则
+- 消融验证：a_bogus / msToken 可省略、精简请求体可用、无代理直连可用，鉴权仅依赖登录 Cookie
+- 新增 OpenAI 兼容 2API 服务（FastAPI）：`/v1/models`、`/v1/chat/completions`（流式/非流式）、14 个模型、多轮会话复用（conversation_id）、推理强度映射、可选 Bearer 鉴权
+- 新增 `refresh_auth.py`（CDP 导出 Cookie 并热加载）、`capture.py` / `eval.py` 抓包工具、`test_api.py` 端到端测试（全部通过）
+- 详细记录见 `docs/2611/26豆包工作2API逆向.md`
+- 项目脱敏并打包分享版 zip：移除真实 Cookie 与设备标识，改为 `config.example.json` / `cookies.example.json` 模板，源码个人路径改为环境变量/占位符，打包脚本 `_pack.py` 自动校验敏感值零残留
+- 新增一键获取脚本 `setup_auth.py`：经 CDP 自动导出 Cookie，并从聊天页请求参数（兜底解析客户端日志）提取 device_id / web_id / tea_uuid / fp 生成 config.json，`--test` 可自验证，已实测通过并纳入脱敏包

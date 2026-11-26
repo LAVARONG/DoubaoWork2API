@@ -1,0 +1,12 @@
+{
+  "device_id": "YOUR_DEVICE_ID",
+  "web_id": "YOUR_WEB_ID",
+  "tea_uuid": "YOUR_TEA_UUID",
+  "fp": "verify_YOUR_DEVICE_ID",
+  "aid": "1044603",
+  "bot_id": "7338286299411103781",
+  "pc_version": "2.38.7",
+  "default_model": "deepseek-v4.1-flash",
+  "proxy": "",
+  "timeout": 300
+}

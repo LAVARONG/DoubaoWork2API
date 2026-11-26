@@ -1,0 +1,16 @@
+[
+  {"id": "auto", "name": "自动", "model_item_key": "9", "model_extra_params": {"total_window_size": "256000"}},
+  {"id": "doubao-2.1-lite", "name": "豆包 2.1 Lite", "model_item_key": "seed-lite-7b", "model_extra_params": {"memory_profile": "256k", "total_window_size": "256000"}},
+  {"id": "doubao-2.1-pro", "name": "豆包 2.1 Pro", "model_item_key": "5", "model_extra_params": {"total_window_size": "256000"}},
+  {"id": "deepseek-v4.1-flash", "name": "DeepSeek V4.1 Flash", "model_item_key": "person-deepseek-v4-1-flash-261017", "model_extra_params": {"memory_profile": "300k_230", "total_window_size": "300000"}},
+  {"id": "deepseek-v4-pro", "name": "DeepSeek V4 Pro", "model_item_key": "person-deepseek-v4-pro-ga-260813", "model_extra_params": {"memory_profile": "300k_230", "total_window_size": "300000"}},
+  {"id": "glm-5.4", "name": "GLM 5.4", "model_item_key": "person-glm-5-4", "model_extra_params": {"memory_profile": "300k_230", "total_window_size": "300000"}},
+  {"id": "glm-5.3", "name": "GLM 5.3", "model_item_key": "person-glm-5-3-261111", "model_extra_params": {"memory_profile": "300k_230", "total_window_size": "300000"}},
+  {"id": "glm-5.3-flash", "name": "GLM 5.3 Flash", "model_item_key": "person-glm-5-3-flash-261111", "model_extra_params": {"memory_profile": "300k_230", "total_window_size": "300000"}},
+  {"id": "qwen4-max", "name": "Qwen 4 Max", "model_item_key": "person-qwen4-max", "model_extra_params": {"memory_profile": "300k_230", "total_window_size": "300000"}},
+  {"id": "qwen3.8-max", "name": "Qwen 3.8 Max", "model_item_key": "person-qwen3-8-max", "model_extra_params": {"memory_profile": "300k_230", "total_window_size": "300000"}},
+  {"id": "qwen3.8-flash", "name": "Qwen 3.8 Flash", "model_item_key": "person-qwen3-8-flash", "model_extra_params": {"memory_profile": "300k_230", "total_window_size": "300000"}},
+  {"id": "kimi-k3.1-pro", "name": "Kimi K3.1 Pro", "model_item_key": "person-kimi-k3-1-pro-261111", "model_extra_params": {"memory_profile": "300k_230", "total_window_size": "300000"}},
+  {"id": "kimi-k3.1-pro-highspeed", "name": "Kimi K3.1 Pro 高速", "model_item_key": "person-kimi-k3-1-pro-highspeed-261111", "model_extra_params": {"memory_profile": "300k_230", "total_window_size": "300000"}},
+  {"id": "kimi-k3", "name": "Kimi K3", "model_item_key": "person-kimi-k3-261111", "model_extra_params": {"memory_profile": "300k_230", "total_window_size": "300000"}}
+]

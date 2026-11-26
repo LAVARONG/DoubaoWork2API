@@ -1,0 +1,6 @@
+[
+  {"name": "sessionid", "value": "YOUR_SESSIONID", "domain": ".doubao.com"},
+  {"name": "sessionid_ss", "value": "YOUR_SESSIONID", "domain": ".doubao.com"},
+  {"name": "sid_guard", "value": "YOUR_SID_GUARD", "domain": ".doubao.com"},
+  {"name": "ttwid", "value": "YOUR_TTWID", "domain": ".doubao.com"}
+]

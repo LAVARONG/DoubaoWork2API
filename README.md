@@ -1,0 +1,68 @@
+# 豆包工作（DoubaoWork）2API
+
+> ## ⚠️ 警告与免责声明（使用前必读）
+>
+> - **仅供个人学习、技术研究与接口兼容性学习使用。** 请勿用于任何商业用途、批量调用、转售、代充、绕过付费/额度限制，或其他违反上游服务条款及法律法规的行为。
+> - **非官方项目。** 本项目与字节跳动、豆包（Doubao）及其关联公司没有任何关联、授权或合作关系；文中产品名、模型名仅用于说明兼容对象，商标权利归其权利人所有。
+> - **风险自担。** 上游接口为逆向所得，随时可能变更、限流或失效；使用本项目可能触发上游风控，导致账号被限制、封禁或额度异常消耗。由此产生的一切后果由使用者自行承担，项目作者不承担任何责任。
+> - **凭据安全。** `cookies.json` 等同于你的登录凭据，`config.json` 含本机设备标识，二者均已在 `.gitignore` 中忽略。切勿分享、上传或提交到任何仓库；若怀疑泄露，请立即退出登录使会话失效。
+> - **合规义务。** 使用者应自行确保其使用方式符合所在地区法律法规及豆包/豆包工作的用户协议。因违法违规使用产生的一切责任与本项目无关。
+> - **无任何担保。** 本项目按「原样」提供，不对可用性、稳定性、安全性作任何明示或默示担保。
+> - 如权利方认为本项目内容不当，请通过 Issue 联系，将及时处理。
+
+把豆包工作客户端背后的模型（DeepSeek / GLM / Qwen / Kimi / 豆包等）逆向成 **OpenAI 兼容接口**，可直接接入 ChatBox、沉浸式翻译、各类 Agent 框架。
+
+## 脱敏包使用说明
+
+分享包已移除真实登录 Cookie 与设备标识。首次使用只需**一键获取**：
+
+1. 登录豆包工作客户端
+2. 运行 `python setup_auth.py`（可加 `--test` 自带一条测试消息验证）——它会自动导出 Cookie 并从客户端请求中提取 `device_id` / `web_id` / `tea_uuid` / `fp` 等参数，生成 `cookies.json` + `config.json`
+3. `config.example.json` / `cookies.example.json` 仅为结构示例，正常无需手填
+
+## 快速开始
+
+```powershell
+cd <本项目目录>
+pip install -r requirements.txt
+python app.py            # 监听 0.0.0.0:8000
+```
+
+调用示例：
+
+```bash
+curl http://127.0.0.1:8000/v1/chat/completions \
+  -H "Content-Type: application/json" \
+  -d '{"model":"deepseek-v4.1-flash","messages":[{"role":"user","content":"你好"}]}'
+```
+
+- 模型列表：`GET /v1/models`（14 个模型，ID 见 `models.json`，如 `glm-5.3-flash`、`qwen4-max`、`kimi-k3`）
+- 支持 `stream: true` 流式输出
+- 推理强度：`reasoning_effort`（low/medium/high）或 `reasoning_level`（3-8，默认 5=高）
+- 可选鉴权：设置环境变量 `DOUBAO2API_KEY`，请求带 `Authorization: Bearer <key>`
+
+## 多轮对话
+
+- 默认无状态：多条 messages 自动拼成上下文，每次走上游新会话
+- 复用上游会话：请求头 `X-Conversation-Id: <id>` 或请求体 `"conversation_id": "<id>"`（首次响应会返回该字段），此时只发最后一条 user 消息
+
+## 登录态刷新
+
+Cookie 有效期约 2 个月。失效时（接口报 401/登录错误）：
+
+1. 保持豆包工作客户端登录状态
+2. 运行 `python refresh_auth.py`（会自动确保客户端以 CDP 9223 启动并导出 Cookie）
+3. 调用 `POST /admin/reload` 热加载，或重启服务
+
+## 逆向要点
+
+- 入口接口：`POST https://www.doubao.com/chat/completion`（SSE）
+- 鉴权仅依赖 Cookie（`sessionid` 等）；`a_bogus`、`msToken` 经消融实验验证可省略
+- 通用查询参数（aid=1044603、device_id、web_id 等）在 `config.json`
+- 模型通过请求体 `model_item_key` 切换；响应中 `CHUNK_DELTA` 与 `STREAM_CHUNK` 的 `text_block` 片段按时间顺序拼接即为完整正文
+- Agent 模式的本地工具调用（sandbox/本地文件）不在本服务范围内，本服务只做纯对话补全
+
+工具脚本：`capture.py`（CDP 全量抓包）、`eval.py`（对客户端页面执行 JS）、`test_api.py`（端到端测试）。
+详细记录见 `docs/2611/26豆包工作2API逆向.md`。
+
+> 注意：`cookies.json` 含登录凭据，切勿外传或提交 Git（已在 .gitignore 中忽略）。

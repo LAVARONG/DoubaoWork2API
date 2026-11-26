@@ -1,0 +1,28 @@
+# 登录凭据与本机配置（切勿提交）
+cookies.json
+config.json
+cookies_backup.json
+config_backup.json
+
+# 抓包与日志
+capture.jsonl
+capture*.log
+server.log
+server_err.log
+*.log
+*_out.txt
+raw_*.txt
+sse_*.txt
+completion_sample.json
+model_list_snippet.txt
+
+# 打包产物与本地脚本
+_pack.py
+_release/
+dist/
+*.zip
+
+__pycache__/
+*.pyc
+.venv/
+.env
