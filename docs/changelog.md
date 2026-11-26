@@ -1,5 +1,11 @@
 # 更新日志
 
+## 2026-11-26（Linux 部署支持）
+
+- 新增 `install_linux.sh`：自动选 Python ≥ 3.10、建 `.venv`、装依赖、检查登录凭据并自检导入；可重复执行，不生成凭据、不启动服务、不改系统配置
+- 新增 `docs/Linux部署.md`：说明凭据（`cookies.json` + `config.json`）只能在已登录豆包工作的 Windows 上用 `setup_auth.py` 生成再拷到 Linux；含仅本机监听启动、curl 冒烟测试、可选鉴权、systemd 示例、刷新登录态、老系统（Python < 3.10）方案
+- 新增 `.gitattributes`：`*.sh` 固定 LF，避免 Windows 检出成 CRLF 后在 Linux 报错
+
 ## 2026-11-26（每日签到）
 
 - 逆向活动页每日签到：查状态 `POST /alice/ug/campaign/v3/detail/`（`tasks[daily_signin].daily_checkin`：checked_in_today/continuous_days/reward 200），领取 `POST /alice/ug/campaign/landing/checkin`（`scene=pc_incentive_task_mvp_v3`，返回 idempotent 幂等）

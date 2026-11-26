@@ -41,6 +41,10 @@ curl http://127.0.0.1:8000/v1/chat/completions \
 - 推理强度：`reasoning_effort`（low/medium/high）或 `reasoning_level`（3-8，默认 5=高）
 - 可选鉴权：设置环境变量 `DOUBAO2API_KEY`，请求带 `Authorization: Bearer <key>`
 
+## Linux 部署
+
+凭据（`cookies.json` + `config.json`）**只能在已登录豆包工作客户端的 Windows 上用 `setup_auth.py` 生成**，再拷到 Linux；Linux 上运行 `bash install_linux.sh` 即可装好环境并自检。完整步骤（仅本机监听启动、冒烟测试、systemd 常驻、刷新登录态、老系统 Python 方案）见 [docs/Linux部署.md](docs/Linux部署.md)。
+
 ## 多轮对话
 
 - 默认无状态：多条 messages 自动拼成上下文，每次走上游新会话

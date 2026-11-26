@@ -1,0 +1,2 @@
+# Linux 脚本固定 LF：Windows 下 autocrlf 会把检出的文件转成 CRLF，拷到 Linux 后 bash 会报 $'\r': command not found
+*.sh text eol=lf
