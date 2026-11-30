@@ -1,9 +1,11 @@
 # -*- coding: utf-8 -*-
 """2API 端到端测试：模型列表 / 非流式 / 流式 / 换模型 / 多轮"""
 import json
+import sys
 import httpx
 
-BASE = "http://127.0.0.1:8000"
+# 用法：python test_api.py [端口]；app.py 端口被占用会自动顺延，按它打印的实际端口测试
+BASE = f"http://127.0.0.1:{sys.argv[1] if len(sys.argv) > 1 else 8000}"
 
 with httpx.Client(base_url=BASE, timeout=180) as c:
     r = c.get("/v1/models")

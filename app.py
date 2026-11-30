@@ -2,7 +2,8 @@
 """
 豆包工作 2API：OpenAI 兼容接口
 
-启动：python app.py          （默认监听 0.0.0.0:8000）
+启动：python app.py          （默认从 8000 起监听 0.0.0.0，被占用则自动顺延到 8001、8002…）
+      python app.py 8080     （指定端口，被占用则直接报错；也可用环境变量 PORT）
 可选鉴权：设置环境变量 DOUBAO2API_KEY 后，请求需带 Authorization: Bearer <key>
 
 接口：
@@ -17,6 +18,7 @@
 """
 import json
 import os
+import socket
 import time
 import uuid
 
@@ -168,7 +170,37 @@ async def reload_auth(authorization: str | None = Header(default=None)):
     return {"status": "reloaded"}
 
 
+def pick_port(host, start, tries):
+    """从 start 起找一个能绑定的端口，找不到返回 None。
+    探测方式与 uvicorn 一致：POSIX 加 SO_REUSEADDR（避免服务重启时 TIME_WAIT 误判）；
+    Windows 不加，否则会把「已被别的进程监听」的端口也当成空闲，导致两个服务抢同一端口。"""
+    for port in range(start, start + tries):
+        with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
+            if os.name != "nt":
+                s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+            try:
+                s.bind((host, port))
+            except OSError:
+                continue
+            return port
+    return None
+
+
 if __name__ == "__main__":
+    import argparse
+
     import uvicorn
-    port = int(os.environ.get("PORT", "8000"))
+
+    ap = argparse.ArgumentParser(description="豆包 / 豆包工作 2API")
+    ap.add_argument("port", nargs="?", type=int,
+                    help="监听端口（也可用环境变量 PORT）；不指定则从 8000 起自动顺延到空闲端口，指定的被占用则报错")
+    args = ap.parse_args()
+    given = args.port or int(os.environ.get("PORT") or 0)  # 显式指定的端口不顺延，避免悄悄换端口
+    start = given or 8000
+    port = pick_port("0.0.0.0", start, 1 if given else 20)
+    if port is None:
+        raise SystemExit(f"端口 {start} 已被占用，换一个：python app.py <端口>" if given
+                         else f"{start}-{start + 19} 都被占用，请手动指定：python app.py <端口>")
+    if port != start:
+        print(f"端口 {start} 已被占用，自动改用 {port}", flush=True)
     uvicorn.run(app, host="0.0.0.0", port=port)

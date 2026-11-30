@@ -49,7 +49,8 @@ python setup_auth.py doubaowork   # 直接提取「豆包工作」
 ```powershell
 cd <本项目目录>
 pip install -r requirements.txt
-python app.py            # 监听 0.0.0.0:8000
+python app.py            # 监听 0.0.0.0:8000，被占用自动顺延到 8001、8002…（以启动时打印的端口为准）
+python app.py 8080       # 指定端口（被占用则直接报错，也可用环境变量 PORT）
 ```
 
 调用示例：
@@ -107,7 +108,7 @@ Cookie 有效期约 2 个月。失效时（接口报 401/登录错误）：
 - 模型通过请求体 `model_item_key` 切换；响应中 `CHUNK_DELTA` 与 `STREAM_CHUNK` 的 `text_block` 片段按时间顺序拼接即为完整正文
 - Agent 模式的本地工具调用（sandbox/本地文件）不在本服务范围内，本服务只做纯对话补全
 
-工具脚本：`capture.py`（CDP 全量抓包）、`eval.py`（对客户端页面执行 JS）、`test_api.py`（端到端测试）。
+工具脚本：`capture.py`（CDP 全量抓包）、`eval.py`（对客户端页面执行 JS）、`test_api.py`（端到端测试，端口不是 8000 时 `python test_api.py <端口>`）。
 详细记录见 `docs/2611/26豆包工作2API逆向.md`。
 
 > 注意：`cookies.json` 含登录凭据，切勿外传或提交 Git（已在 .gitignore 中忽略）。
