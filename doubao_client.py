@@ -1,10 +1,11 @@
 # -*- coding: utf-8 -*-
 """
-豆包工作（DoubaoWork）逆向客户端
+豆包 / 豆包工作（DoubaoWork）逆向客户端
 
 上游接口：POST https://www.doubao.com/chat/completion （SSE）
 鉴权：仅靠登录 Cookie（sessionid 等），a_bogus / msToken 经实测可省略。
 模型：通过 model_item_key 切换（见 models.json）。
+登录态来自哪个桌面客户端由 config.json 的 client 字段决定（见 clients.py），影响 aid / UA / Referer。
 """
 import json
 import pathlib
@@ -12,6 +13,8 @@ import time
 import uuid
 
 import httpx
+
+from clients import DEFAULT_CLIENT, PROFILES
 
 BASE = pathlib.Path(__file__).parent
 API_URL = "https://www.doubao.com/chat/completion"
@@ -66,10 +69,15 @@ class DoubaoClient:
         return {"id": model_id, "name": model_id, "model_item_key": model_id,
                 "model_extra_params": {"memory_profile": "300k_230", "total_window_size": "300000"}}
 
+    def _profile(self):
+        """当前登录态所属桌面客户端的差异参数（老配置无 client 字段时按豆包工作）"""
+        return PROFILES.get(self.config.get("client"), PROFILES[DEFAULT_CLIENT])
+
     def _query_params(self):
         cfg = self.config
+        aid = cfg.get("aid") or self._profile()["aid"]
         return {
-            "aid": cfg.get("aid", "1044603"),
+            "aid": aid,
             "channel": "win",
             "chromium_version": "147.0.7727.149",
             "client_platform": "pc_client",
@@ -82,7 +90,7 @@ class DoubaoClient:
             "os": "windows",
             "pc_version": cfg.get("pc_version", "2.38.7"),
             "pkg_type": "release_version",
-            "real_aid": cfg.get("aid", "1044603"),
+            "real_aid": aid,
             "region": "CN",
             "runtime": "web",
             "runtime_version": "3.47.1",
@@ -98,11 +106,12 @@ class DoubaoClient:
         }
 
     def _headers(self):
+        p = self._profile()
         return {
             "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
-                          "(KHTML, like Gecko) Chrome/147.0.0.0 Safari/537.36 SamanthaDoubaoWork/2.38.7",
+                          f"(KHTML, like Gecko) Chrome/147.0.0.0 Safari/537.36 {p['ua']}/{self.config.get('pc_version', '2.38.7')}",
             "Content-Type": "application/json",
-            "Referer": "chrome://doubaowork-chat/",
+            "Referer": f"chrome://{p['scheme']}/",
             "Agw-Js-Conv": "str, str",
             "last-event-id": "undefined",
         }

@@ -10,15 +10,39 @@
 > - **无任何担保。** 本项目按「原样」提供，不对可用性、稳定性、安全性作任何明示或默示担保。
 > - 如权利方认为本项目内容不当，请通过 Issue 联系，将及时处理。
 
-把豆包工作客户端背后的模型（DeepSeek / GLM / Qwen / Kimi / 豆包等）逆向成 **OpenAI 兼容接口**，可直接接入 ChatBox、沉浸式翻译、各类 Agent 框架。
+把豆包工作客户端背后的模型（DeepSeek / GLM / Qwen / Kimi / 豆包等）逆向成 **OpenAI 兼容接口**，可直接接入 ChatBox、沉浸式翻译、各类 Agent 框架。登录态既可取自「豆包工作」，也可取自「豆包」客户端（见下文「豆包与豆包工作」）。
 
 ## 脱敏包使用说明
 
 分享包已移除真实登录 Cookie 与设备标识。首次使用只需**一键获取**：
 
-1. 登录豆包工作客户端
-2. 运行 `python setup_auth.py`（可加 `--test` 自带一条测试消息验证）——它会自动导出 Cookie 并从客户端请求中提取 `device_id` / `web_id` / `tea_uuid` / `fp` 等参数，生成 `cookies.json` + `config.json`
+1. 登录豆包工作（或豆包）客户端
+2. 运行 `python setup_auth.py`（可加 `--test` 自带一条测试消息验证）——它会**自动检测**已安装/运行的客户端（两个都装了只问一行，回车取默认；也可直接写 `python setup_auth.py doubao` / `doubaowork`），导出 Cookie 并从客户端请求中提取 `device_id` / `web_id` / `tea_uuid` / `fp` 等参数，生成 `cookies.json` + `config.json`
 3. `config.example.json` / `cookies.example.json` 仅为结构示例，正常无需手填
+
+## 豆包与豆包工作
+
+两者是**同一套 Samantha（Chromium 147）外壳 + 同一份前端代码 + 同一后端 `www.doubao.com`**，都只靠登录 Cookie 鉴权，提取原理完全一致（CDP 导出 Cookie + 读取聊天页请求参数）。差异仅在 `clients.py` 这张表里：
+
+| 项 | 豆包工作 | 豆包 |
+| --- | --- | --- |
+| 进程 / 安装目录 | `DoubaoWork.exe` / `%LOCALAPPDATA%\DoubaoWork` | `Doubao.exe` / `%LOCALAPPDATA%\Doubao` |
+| 聊天页 / Referer | `chrome://doubaowork-chat/` | `chrome://doubao-chat/` |
+| 公共参数 `aid` | `1044603` | `582478` |
+| UA 产品标识 | `SamanthaDoubaoWork/<版本>` | `SamanthaDoubao/<版本>` |
+| 默认 CDP 端口 | `9223` | `9224`（与豆包工作错开，可同时开调试） |
+| 前端日志兜底 | 有 `saman_frontend_*.log` | 无（只能靠 CDP 读页面请求） |
+
+```powershell
+python setup_auth.py              # 自动检测；两个都装了只问一行：提取哪个客户端？1 豆包工作  2 豆包
+python setup_auth.py doubao       # 直接提取「豆包」
+python setup_auth.py doubaowork   # 直接提取「豆包工作」
+```
+
+- `config.json` 里的 `client` 字段记录凭据来自哪个客户端，`doubao_client.py` 据此使用对应的 `aid` / UA / Referer；老配置没有该字段时按豆包工作处理
+- 切换客户端时，原 `cookies.json` / `config.json` 会自动备份为 `cookies_backup.json` / `config_backup.json`
+- 非默认安装位置：设置环境变量 `DOUBAOWORK_EXE` / `DOUBAO_EXE` 指向 exe
+- 豆包已实测可用（提取、对话、签到状态均正常）；`models.json` 是按豆包工作逆向的 14 个模型，豆包账号下是否都可用未逐个验证，详见 [docs/2611/30豆包与豆包工作差异及双客户端提取.md](docs/2611/30豆包与豆包工作差异及双客户端提取.md)
 
 ## 快速开始
 
@@ -71,8 +95,8 @@ schtasks /Create /TN "DoubaoWorkCheckin" /SC DAILY /ST 09:05 /F /TR "\"<python�
 
 Cookie 有效期约 2 个月。失效时（接口报 401/登录错误）：
 
-1. 保持豆包工作客户端登录状态
-2. 运行 `python refresh_auth.py`（会自动确保客户端以 CDP 9223 启动并导出 Cookie）
+1. 保持对应客户端（豆包工作或豆包）登录状态
+2. 运行 `python refresh_auth.py`（无参数，自动沿用 `config.json` 里记录的客户端；会自动确保该客户端以 CDP 启动并导出 Cookie）。想换客户端用 `python setup_auth.py [doubao|doubaowork]`，因为设备参数也要一起换
 3. 调用 `POST /admin/reload` 热加载，或重启服务
 
 ## 逆向要点

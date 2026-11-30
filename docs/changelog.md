@@ -1,5 +1,15 @@
 # 更新日志
 
+## 2026-11-30（支持豆包 / 豆包工作双客户端提取）
+
+- 对比结论：豆包（2.38.14）与豆包工作是同一套 Samantha（Chromium 147）外壳 + 同一份前端 + 同一后端，仅靠登录 Cookie 鉴权，提取原理完全一致；前端 `setParams({aid})` 只差常量（豆包 582478 / 豆包工作 1044603），另有进程名、安装目录、聊天页 `chrome://doubao-chat` 与 UA 标识不同，豆包还没有 `saman_frontend` 日志兜底
+- 新增 `clients.py`：两个客户端的差异表（进程 / 目录 / 聊天页 / 默认 CDP 端口 / aid / UA）
+- `setup_auth.py`：自动检测客户端，只装了一个直接用，两个都装了只问一行（回车取默认，非交互环境直接取默认）；也可写位置参数直接指定：`python setup_auth.py doubao|doubaowork`；CDP 端口、聊天页匹配、aid 过滤均随所选客户端；参数全部取到后才落盘（避免 Cookie 与设备参数错配）；换客户端时自动备份原凭据；`config.json` 新增 `client` 字段
+- `refresh_auth.py`：无参数，自动沿用 `config.json` 记录的客户端（Cookie 与设备参数同源）；抽出检测 / 选择 / CDP 就绪公共逻辑，按客户端自身启动参数识别调试端口，豆包工作 9223 / 豆包 9224 互不冲突
+- `doubao_client.py`：`aid` / UA / Referer 跟随 `client` 字段，老配置（无该字段）行为不变
+- `capture.py` / `eval.py`：支持环境变量 `CDP_PORT`；README、Linux 部署文档与脚本措辞同步
+- 豆包已实测通过（本机）：`python setup_auth.py doubao` 自动重启豆包并经 CDP 9224 提取成功；`--test` 用 `deepseek-v4.1-flash` 对话正常；`checkin.py` 用豆包凭据查询签到状态正常。其余模型是否都可用未逐个验证，详见 `docs/2611/30豆包与豆包工作差异及双客户端提取.md`
+
 ## 2026-11-26（Linux 部署支持）
 
 - 新增 `install_linux.sh`：自动选 Python ≥ 3.10、建 `.venv`、装依赖、检查登录凭据并自检导入；可重复执行，不生成凭据、不启动服务、不改系统配置

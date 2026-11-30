@@ -1,9 +1,11 @@
 # -*- coding: utf-8 -*-
-"""通过 CDP 抓取豆包工作客户端的全部网络请求，落盘为 capture.jsonl"""
-import json, time, sys, urllib.request
+"""通过 CDP 抓取豆包 / 豆包工作客户端的全部网络请求，落盘为 capture.jsonl
+默认连 9223（豆包工作）；抓豆包时先设置环境变量：set CDP_PORT=9224
+"""
+import json, os, time, sys, urllib.request
 import websocket  # websocket-client
 
-CDP_HTTP = "http://127.0.0.1:9223"
+CDP_HTTP = f"http://127.0.0.1:{os.environ.get('CDP_PORT', '9223')}"
 OUT = "capture.jsonl"
 DURATION = int(sys.argv[1]) if len(sys.argv) > 1 else 180
 

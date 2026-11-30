@@ -2,24 +2,25 @@
 
 > 适用：在 Linux 上长期运行 2API（建议仅本机 / 内网使用）。
 >
-> **关键限制：登录凭据（`cookies.json` + `config.json`）只能在「已登录豆包工作客户端的 Windows」上生成，Linux 上无法获取。**
+> **关键限制：登录凭据（`cookies.json` + `config.json`）只能在「已登录豆包工作 / 豆包客户端的 Windows」上生成，Linux 上无法获取。**
 > 因此流程是：Windows 生成凭据 → 拷到 Linux → 在 Linux 装环境、启动、测试。
 
 ## 0. 前提
 
 - Linux x86_64，Python **≥ 3.10**（代码使用了 `str | None` 注解，3.9 及以下导入即报错；老系统方案见第 3 节末尾）。
 - 服务器能访问 `www.doubao.com`（国内网络直连即可，无需代理）。
-- 一台已登录豆包工作客户端的 Windows（仅用于生成 / 刷新凭据）。
+- 一台已登录豆包工作（或豆包）客户端的 Windows（仅用于生成 / 刷新凭据）。
 
 ## 1. 在 Windows 上生成凭据
 
-保持豆包工作客户端已登录并打开任意对话页（设备参数要从聊天页的请求里提取），在项目目录运行：
+保持客户端已登录并打开任意对话页（设备参数要从聊天页的请求里提取），在项目目录运行：
 
 ```powershell
-python setup_auth.py
+python setup_auth.py              # 自动检测客户端；两个都装了只问一行
+python setup_auth.py doubaowork   # 或直接指定：doubaowork（豆包工作）/ doubao（豆包）
 ```
 
-脚本经 CDP 导出 Cookie、提取设备参数，生成 `cookies.json` 与 `config.json`（客户端没开调试端口时会自动重启客户端）。
+脚本经 CDP 导出 Cookie、提取设备参数，生成 `cookies.json` 与 `config.json`（所选客户端没开调试端口时会自动重启该客户端）。`config.json` 里的 `client` 字段记录了凭据来源，Linux 上的服务据此使用对应的请求参数。
 
 > 这两个文件等同于登录凭据：只走加密通道（scp / sftp）传输，不要提交 Git、不要发给他人。仓库已在 `.gitignore` 中忽略它们。
 

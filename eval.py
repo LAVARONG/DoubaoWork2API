@@ -1,10 +1,12 @@
 # -*- coding: utf-8 -*-
-"""对指定 URL 关键字的 CDP target 执行 JS 并打印结果"""
-import json, sys, urllib.request
+"""对指定 URL 关键字的 CDP target 执行 JS 并打印结果
+默认连 9223（豆包工作）；操作豆包时先设置环境变量 set CDP_PORT=9224，关键字用 doubao-chat/chat
+"""
+import json, os, sys, urllib.request
 import websocket
 
 def targets():
-    with urllib.request.urlopen("http://127.0.0.1:9223/json", timeout=5) as r:
+    with urllib.request.urlopen(f"http://127.0.0.1:{os.environ.get('CDP_PORT', '9223')}/json", timeout=5) as r:
         return json.load(r)
 
 def main():

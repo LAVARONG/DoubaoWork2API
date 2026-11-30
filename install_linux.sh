@@ -1,7 +1,7 @@
 #!/bin/bash
 # DoubaoWork 2API 的 Linux 安装脚本（可重复执行）
 #   会做：选 Python >= 3.10 -> 建虚拟环境 .venv -> 装依赖 -> 检查登录凭据 -> 自检导入
-#   不会做：生成凭据（cookies.json / config.json 只能在已登录「豆包工作」的 Windows 上生成）、
+#   不会做：生成凭据（cookies.json / config.json 只能在已登录「豆包工作 / 豆包」的 Windows 上生成）、
 #           启动服务、修改系统配置
 # 用法：
 #   bash install_linux.sh
@@ -33,11 +33,11 @@ fi
 .venv/bin/python -m pip install --disable-pip-version-check -q -r requirements.txt
 echo "依赖已安装"
 
-# 3. 登录凭据：只能在已登录「豆包工作」的 Windows 上生成，这里只检查
+# 3. 登录凭据：只能在已登录「豆包工作 / 豆包」的 Windows 上生成，这里只检查
 if [ ! -f cookies.json ] || [ ! -f config.json ]; then
   cat >&2 <<'EOF'
 缺少 cookies.json / config.json（运行环境已装好，凭据需要这样获得）：
-  1) 在「已登录豆包工作客户端的 Windows」上运行：python setup_auth.py
+  1) 在「已登录豆包工作 / 豆包客户端的 Windows」上运行：python setup_auth.py（两个都装了会让你选）
   2) 把生成的 cookies.json、config.json 拷到本目录（例如 scp cookies.json config.json user@host:<本目录>/）
   3) 重新运行：bash install_linux.sh
 EOF
