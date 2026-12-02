@@ -13,7 +13,7 @@ PROFILES = {
         "proc": "DoubaoWork",         # 进程名（不含 .exe）
         "dir": "DoubaoWork",          # %LOCALAPPDATA% 下的安装目录
         "env_exe": "DOUBAOWORK_EXE",  # 用此环境变量可覆盖 exe 路径
-        "scheme": "doubaowork-chat",  # 聊天页 chrome://<scheme>/，也用作 Referer
+        "scheme": "doubaowork-chat",  # 聊天页 chrome://<scheme>/，仅用于通过 CDP 定位聊天页（请求的 Referer 是 https://www.doubao.com/）
         "port": 9223,                 # 默认 CDP 端口；两个客户端错开，才能同时开调试
         "aid": "1044603",             # 请求公共参数 aid（前端 setParams 里的常量）
         "ua": "SamanthaDoubaoWork",   # User-Agent 末尾的产品标识

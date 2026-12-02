@@ -27,7 +27,7 @@
 | 项 | 豆包工作 | 豆包 |
 | --- | --- | --- |
 | 进程 / 安装目录 | `DoubaoWork.exe` / `%LOCALAPPDATA%\DoubaoWork` | `Doubao.exe` / `%LOCALAPPDATA%\Doubao` |
-| 聊天页 / Referer | `chrome://doubaowork-chat/` | `chrome://doubao-chat/` |
+| 聊天页（CDP 定位用） | `chrome://doubaowork-chat/` | `chrome://doubao-chat/` |
 | 公共参数 `aid` | `1044603` | `582478` |
 | UA 产品标识 | `SamanthaDoubaoWork/<版本>` | `SamanthaDoubao/<版本>` |
 | 默认 CDP 端口 | `9223` | `9224`（与豆包工作错开，可同时开调试） |
@@ -39,7 +39,7 @@ python setup_auth.py doubao       # 直接提取「豆包」
 python setup_auth.py doubaowork   # 直接提取「豆包工作」
 ```
 
-- `config.json` 里的 `client` 字段记录凭据来自哪个客户端，`doubao_client.py` 据此使用对应的 `aid` / UA / Referer；老配置没有该字段时按豆包工作处理
+- `config.json` 里的 `client` 字段记录凭据来自哪个客户端，`doubao_client.py` 据此使用对应的 `aid` / UA；老配置没有该字段时按豆包工作处理
 - 切换客户端时，原 `cookies.json` / `config.json` 会自动备份为 `cookies_backup.json` / `config_backup.json`
 - 非默认安装位置：设置环境变量 `DOUBAOWORK_EXE` / `DOUBAO_EXE` 指向 exe
 - 豆包已实测可用（提取、对话、签到状态均正常）；`models.json` 是按豆包工作逆向的 14 个模型，豆包账号下是否都可用未逐个验证，详见 [docs/2611/30豆包与豆包工作差异及双客户端提取.md](docs/2611/30豆包与豆包工作差异及双客户端提取.md)
@@ -75,6 +75,10 @@ curl http://127.0.0.1:8000/v1/chat/completions \
 - 默认无状态：多条 messages 自动拼成上下文，每次走上游新会话
 - 复用上游会话：请求头 `X-Conversation-Id: <id>` 或请求体 `"conversation_id": "<id>"`（首次响应会返回该字段），此时只发最后一条 user 消息
 
+## 限流兜底与通知
+
+豆包风控可能对某套登录态返回 `710022004 rate limited`（要求图形验证码）。此时接口返回 **HTTP 429**（不再是 200 + 空内容）。在手写的 `settings.json`（模板 `settings.example.json`）里配置备用凭据（`fallbacks`）后会自动切换，并可经 Gotify 通知；备用凭据用 `python setup_auth.py <客户端> --out accounts/<名字>` 生成，不会动主凭据。解除限流：在登录同一账号的豆包客户端里发一条消息，弹出图形验证码后手动通过，再 `POST /admin/reload` 清除冷却。`config.json` / `cookies.json` 由脚本生成、`settings.json` 手写，脚本不会改后者。配置、备用凭据目录与通知说明见 [docs/2612/02双凭据兜底与Gotify通知.md](docs/2612/02双凭据兜底与Gotify通知.md)。
+
 ## 每日签到（+200 额度）
 
 活动页「每日签到」已逆向（`setup_auth.py` 生成登录态后可用）：
@@ -97,18 +101,19 @@ schtasks /Create /TN "DoubaoWorkCheckin" /SC DAILY /ST 09:05 /F /TR "\"<python�
 Cookie 有效期约 2 个月。失效时（接口报 401/登录错误）：
 
 1. 保持对应客户端（豆包工作或豆包）登录状态
-2. 运行 `python refresh_auth.py`（无参数，自动沿用 `config.json` 里记录的客户端；会自动确保该客户端以 CDP 启动并导出 Cookie）。想换客户端用 `python setup_auth.py [doubao|doubaowork]`，因为设备参数也要一起换
+2. 运行 `python refresh_auth.py`（无参数，自动沿用 `config.json` 里记录的客户端；会自动确保该客户端以 CDP 启动并导出 Cookie，同时把客户端当前的 `pc_version` / `runtime_version` 等版本参数同步进 `config.json`）。想换客户端用 `python setup_auth.py [doubao|doubaowork]`，因为设备参数也要一起换。备用凭据（`accounts/<名字>/`）用 `python refresh_auth.py --out accounts/<名字>` 刷新
 3. 调用 `POST /admin/reload` 热加载，或重启服务
 
 ## 逆向要点
 
 - 入口接口：`POST https://www.doubao.com/chat/completion`（SSE）
 - 鉴权仅依赖 Cookie（`sessionid` 等）；`a_bogus`、`msToken` 经消融实验验证可省略
-- 通用查询参数（aid=1044603、device_id、web_id 等）在 `config.json`
+- 通用查询参数（aid、device_id、web_id 以及随客户端升级的 `pc_version` / `runtime_version` / `sec_ch_ua` 等）在 `config.json`，`refresh_auth.py` 会从客户端同步
+- 请求保真度：传输层用 `curl_cffi` 复刻真实客户端的 TLS / HTTP2 指纹（`config.json` 的 `impersonate`，缺省 `chrome146`），请求头集合与线上顺序、查询参数顺序、请求体字段、Cookie 范围均已对齐真实客户端；`a_bogus` / `msToken` 不带。实测数据与仍补不全的部分（出口 IP、签名、后台流量）见 [docs/2612/02请求保真度研究.md](docs/2612/02请求保真度研究.md)
 - 模型通过请求体 `model_item_key` 切换；响应中 `CHUNK_DELTA` 与 `STREAM_CHUNK` 的 `text_block` 片段按时间顺序拼接即为完整正文
 - Agent 模式的本地工具调用（sandbox/本地文件）不在本服务范围内，本服务只做纯对话补全
 
-工具脚本：`capture.py`（CDP 全量抓包）、`eval.py`（对客户端页面执行 JS）、`test_api.py`（端到端测试，端口不是 8000 时 `python test_api.py <端口>`）。
+工具脚本：`capture.py`（CDP 全量抓包）、`eval.py`（对客户端页面执行 JS）、`test_api.py`（端到端测试，端口不是 8000 时 `python test_api.py <端口>`）、`test_failover.py`（离线测试：本地假上游验证限流 → 429 / 自动换号 / 冷却 / 通知，不需要凭据）。
 详细记录见 `docs/2611/26豆包工作2API逆向.md`。
 
 > 注意：`cookies.json` 含登录凭据，切勿外传或提交 Git（已在 .gitignore 中忽略）。

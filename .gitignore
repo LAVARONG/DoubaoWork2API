@@ -1,8 +1,10 @@
 # 登录凭据与本机配置（切勿提交）
 cookies.json
 config.json
+settings.json
 cookies_backup.json
 config_backup.json
+accounts/
 
 # 抓包与日志
 capture.jsonl

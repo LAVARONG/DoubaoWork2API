@@ -3,15 +3,19 @@
 刷新登录态：从正在运行的豆包 / 豆包工作客户端（CDP）导出 Cookie 到 cookies.json
 
 用法：
-  python refresh_auth.py    # 无参数：自动沿用 config.json 里记录的客户端（没有 config 才检测/询问）
+  python refresh_auth.py    # 自动沿用 config.json 里记录的客户端（没有 config 才检测/询问）
+  python refresh_auth.py --out accounts/doubaowork   # 刷新备用凭据（该目录里的 config.json 记录了它的客户端）
   想换客户端请用 python setup_auth.py [doubao|doubaowork]（设备参数要一起换）
 
 前提：客户端以调试端口启动（豆包工作默认 9223，豆包默认 9224），例如
   DoubaoWork.exe --remote-debugging-port=9223 --remote-allow-origins=*
 若调试端口未开启，本脚本会尝试自动以该模式重启所选客户端（会关闭它的现有窗口）。
 
-本模块同时提供客户端「检测 / 选择 / CDP 就绪」逻辑，供 setup_auth.py 复用。
+本模块同时提供客户端「检测 / 选择 / CDP 就绪 / 页面参数提取」逻辑，供 setup_auth.py 复用。
+导出 Cookie 后会顺手把客户端当前的版本类参数（pc_version / runtime_version 等）同步进 config.json。
 """
+import argparse
+import collections
 import json
 import os
 import pathlib
@@ -19,6 +23,7 @@ import re
 import subprocess
 import sys
 import time
+import urllib.parse
 import urllib.request
 
 import websocket
@@ -26,6 +31,9 @@ import websocket
 from clients import DEFAULT_CLIENT, PROFILES
 
 BASE = pathlib.Path(__file__).parent
+WANTED_KEYS = ["device_id", "web_id", "tea_uuid", "fp", "aid"]
+# 随客户端升级 / 前端热更新而变化的版本类参数，取最近一次出现的值（不是众数）
+VERSION_KEYS = ["pc_version", "runtime_version", "version_code", "chromium_version"]
 
 
 def detect():
@@ -109,14 +117,119 @@ def ensure_cdp(key, st):
     sys.exit(1)
 
 
+def eval_on_target(ws_url, expr):
+    ws = websocket.create_connection(ws_url, timeout=10)
+    ws.send(json.dumps({"id": 1, "method": "Runtime.evaluate",
+                        "params": {"expression": expr, "returnByValue": True}}))
+    val = None
+    while True:
+        msg = json.loads(ws.recv())
+        if msg.get("id") == 1:
+            val = ((msg.get("result") or {}).get("result") or {}).get("value")
+            break
+    ws.close()
+    return val
+
+
+def ranked_targets(port, scheme):
+    """可调试的页面目标：聊天页优先，其次 doubao 网页"""
+    with urllib.request.urlopen(f"http://127.0.0.1:{port}/json", timeout=5) as r:
+        targets = json.load(r)
+
+    def rank(t):
+        u = t.get("url", "")
+        return 0 if scheme in u else (1 if "doubao.com" in u else 2)
+    return [t for t in sorted(targets, key=rank) if t.get("webSocketDebuggerUrl")]
+
+
+def read_sec_ch_ua(port, scheme):
+    """客户端当前的 sec-ch-ua 品牌串（品牌名 / 版本 / 顺序随 Chromium 大版本变，不能自己推算）；取不到返回空串"""
+    expr = ("navigator.userAgentData ? navigator.userAgentData.brands"
+            ".map(b => '\"' + b.brand + '\";v=\"' + b.version + '\"').join(', ') : ''")
+    for t in ranked_targets(port, scheme):
+        try:
+            val = eval_on_target(t["webSocketDebuggerUrl"], expr)
+            if val:
+                return val
+        except Exception:
+            continue
+    return ""
+
+
+def collect_urls_from_pages(port, scheme):
+    """从各页面已加载的资源 URL 中收集候选"""
+    urls = []
+    for t in ranked_targets(port, scheme):
+        try:
+            raw = eval_on_target(t["webSocketDebuggerUrl"],
+                                 "JSON.stringify(performance.getEntriesByType('resource').map(r=>r.name))")
+            if raw:
+                urls.extend(json.loads(raw))
+        except Exception:
+            continue
+    return urls
+
+
+def vote_params(urls, aid):
+    """设备类参数取出现次数最多的非空值；版本类（VERSION_KEYS）取最近一次出现的值。
+    只看本客户端 aid 且带 device_id 的请求，排除扩展等其它 aid；/passport 接口族自带一套参数语义
+    （实测 version_code 是 pc 版本号而不是 20800），会污染版本类取值，整体跳过"""
+    votes = {k: collections.Counter() for k in WANTED_KEYS}
+    latest = {}
+    for u in urls:
+        pu = urllib.parse.urlparse(u)
+        if pu.path.startswith("/passport"):
+            continue
+        q = dict(urllib.parse.parse_qsl(pu.query))
+        if not q.get("device_id"):
+            continue
+        if q.get("aid") not in (None, "", aid):
+            continue
+        for k in WANTED_KEYS:
+            if q.get(k):
+                votes[k][q[k]] += 1
+        for k in VERSION_KEYS:
+            if q.get(k):
+                latest[k] = q[k]
+    return {**{k: c.most_common(1)[0][0] for k, c in votes.items() if c}, **latest}
+
+
+def sync_versions(cfg_file, port, key):
+    """把客户端当前的版本类参数同步进 config.json：官方客户端会自动升级，写死的旧版本是最明显的「非官方」特征。
+    失败只提示，不影响 Cookie 刷新"""
+    try:
+        p = PROFILES[key]
+        found = {k: v for k, v in vote_params(collect_urls_from_pages(port, p["scheme"]), p["aid"]).items() if k in VERSION_KEYS}
+        ua = read_sec_ch_ua(port, p["scheme"])
+        if ua:
+            found["sec_ch_ua"] = ua
+        cfg = json.loads(cfg_file.read_text(encoding="utf-8"))
+        changed = {k: v for k, v in found.items() if cfg.get(k) != v}
+        if changed:
+            cfg.update(changed)
+            cfg_file.write_text(json.dumps(cfg, ensure_ascii=False, indent=2), encoding="utf-8")
+        print("版本参数:", ", ".join(f"{k}={v}" for k, v in found.items()) or "未取到（请确认客户端停在聊天页）",
+              f"（已更新 {list(changed)}）" if changed else "（与 config.json 一致）")
+        if changed:
+            print(f"提示：{cfg_file.relative_to(BASE).as_posix()} 要和 cookies.json 一起拷到服务器，再调用 POST /admin/reload")
+    except Exception as e:
+        print(f"版本参数同步失败（不影响 Cookie）: {e}")
+
+
 def main():
+    ap = argparse.ArgumentParser(description="刷新登录态：导出 Cookie 到 cookies.json，并同步版本类参数到 config.json")
+    ap.add_argument("--out", default="", metavar="目录",
+                    help="凭据目录（相对项目目录），如 accounts/doubaowork；不填则为项目根目录（主凭据）")
+    out = BASE / ap.parse_args().out
+    if not out.is_dir():
+        sys.exit(f"目录不存在：{out}（新增备用凭据请用 python setup_auth.py <客户端> --out <目录>）")
     # 有 config.json 就沿用其记录的客户端（Cookie 必须和设备参数同源），没有才检测/询问
-    cfg_file = BASE / "config.json"
+    cfg_file = out / "config.json"
     cfg_client = json.loads(cfg_file.read_text(encoding="utf-8")).get("client", DEFAULT_CLIENT) if cfg_file.exists() else None
     state = detect()
     key = pick_client(cfg_client, state)
     print(f"客户端：{PROFILES[key]['label']}")
-    _, ws_url = ensure_cdp(key, state[key])
+    port, ws_url = ensure_cdp(key, state[key])
     ws = websocket.create_connection(ws_url, timeout=10)
     ws.send(json.dumps({"id": 1, "method": "Storage.getCookies", "params": {}}))
     cookies = None
@@ -130,8 +243,10 @@ def main():
     if not any(c["name"] == "sessionid" for c in sel):
         print(f"未找到 sessionid，可能尚未登录，请先在{PROFILES[key]['label']}客户端登录")
         sys.exit(1)
-    (BASE / "cookies.json").write_text(json.dumps(sel, ensure_ascii=False, indent=2), encoding="utf-8")
-    print(f"已导出 {len(sel)} 条 Cookie 到 cookies.json（来自{PROFILES[key]['label']}）")
+    (out / "cookies.json").write_text(json.dumps(sel, ensure_ascii=False, indent=2), encoding="utf-8")
+    print(f"已导出 {len(sel)} 条 Cookie 到 {(out / 'cookies.json').relative_to(BASE).as_posix()}（来自{PROFILES[key]['label']}）")
+    if cfg_file.exists():
+        sync_versions(cfg_file, port, key)
     print("若服务正在运行，可调用 POST /admin/reload 热加载")
 
 

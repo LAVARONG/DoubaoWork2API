@@ -16,49 +16,36 @@
 登录态失效时先运行 setup_auth.py 或 refresh_auth.py。
 """
 import json
-import pathlib
 import sys
-import uuid
 
-import httpx
+from curl_cffi import requests as curl_requests
 
-BASE = pathlib.Path(__file__).parent
+from doubao_client import IMPERSONATE, DoubaoClient, DoubaoError
+
 GROUP = "pc_incentive_task_mvp_v3"
 DETAIL_URL = "https://www.doubao.com/alice/ug/campaign/v3/detail/"
 CHECKIN_URL = "https://www.doubao.com/alice/ug/campaign/landing/checkin"
 
 
 def load_auth():
-    cfg = json.loads((BASE / "config.json").read_text(encoding="utf-8"))
-    raw = json.loads((BASE / "cookies.json").read_text(encoding="utf-8"))
-    cookies = {c["name"]: c["value"] for c in raw if "doubao.com" in c.get("domain", "")}
-    if not cookies.get("sessionid"):
-        raise SystemExit("cookies.json 缺少 sessionid，请先运行 setup_auth.py")
-    return cfg, cookies
+    """复用聊天侧的客户端身份（UA / 版本 / 设备参数 / Cookie 过滤），避免两处各写死一份而过期，或与 aid 自相矛盾"""
+    try:
+        return DoubaoClient()
+    except DoubaoError as e:
+        raise SystemExit(str(e))
 
 
-def make_client(cfg, cookies):
-    params = {
-        "version_code": "20800", "language": "zh", "device_platform": "web",
-        "doubao_device_platform": "desktop", "aid": cfg.get("aid", "1044603"),
-        "os": "windows", "real_aid": cfg.get("aid", "1044603"), "pkg_type": "release_version",
-        "device_id": cfg.get("device_id", ""), "pc_version": cfg.get("pc_version", "2.38.7"),
-        "doubao_pc_version": cfg.get("pc_version", "2.38.7"), "web_id": cfg.get("web_id", ""),
-        "tea_uuid": cfg.get("tea_uuid", ""), "region": "CN", "sys_region": "CN",
-        "samantha_web": "1", "web_platform": "desktop", "use-olympus-account": "1",
-        "web_tab_id": str(uuid.uuid4()), "runtime_version": "3.47.1", "runtime": "web",
-        "fp": cfg.get("fp", ""), "channel": "win", "chromium_version": "147.0.7727.149",
-        "client_platform": "pc_client", "tz_name": "Asia/Shanghai",
-    }
-    headers = {
-        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
-                      "(KHTML, like Gecko) Chrome/147.0.0.0 Safari/537.36 SamanthaDoubaoWork/2.38.7",
-        "Content-Type": "application/json",
-        "Referer": "https://www.doubao.com/pc/agent-explore?enter_method=fixed_entry",
-        "Agw-Js-Conv": "str",
-    }
-    proxy = cfg.get("proxy") or None
-    return httpx.Client(cookies=cookies, headers=headers, timeout=30, proxy=proxy), params
+def make_client(dc):
+    """同聊天侧：curl_cffi 复刻 Chrome 的 TLS / HTTP2 指纹 + 浏览器头集合（Cookie 已在头里）；
+    签到走另一个接口，去掉 chat 专属头，来源页换成活动页"""
+    headers = dc._headers()
+    for k in ("x-flow-trace", "last-event-id"):
+        headers.pop(k)
+    headers["referer"] = "https://www.doubao.com/pc/agent-explore?enter_method=fixed_entry"
+    headers["agw-js-conv"] = "str"
+    session = curl_requests.Session(impersonate=dc.config.get("impersonate", IMPERSONATE), default_headers=False,
+                                    headers=headers, timeout=30, proxy=dc.config.get("proxy") or None)
+    return session, dc._query_params()
 
 
 def get_status(client, params):
@@ -88,8 +75,7 @@ def print_status(st, total):
 
 def main():
     claim = "--claim" in sys.argv
-    cfg, cookies = load_auth()
-    client, params = make_client(cfg, cookies)
+    client, params = make_client(load_auth())
     with client:
         st, total = get_status(client, params)
         print_status(st, total)

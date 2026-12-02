@@ -1,0 +1,11 @@
+{
+  "fallbacks": [],
+  "cooldown": 60,
+  "notify": {
+    "interval": 1800,
+    "gotify": {
+      "url": "",
+      "token": ""
+    }
+  }
+}

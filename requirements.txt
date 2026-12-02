@@ -1,4 +1,5 @@
 fastapi
 uvicorn
 httpx
+curl_cffi>=0.17
 websocket-client

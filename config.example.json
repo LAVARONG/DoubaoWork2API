@@ -6,7 +6,12 @@
   "fp": "verify_YOUR_DEVICE_ID",
   "aid": "1044603",
   "bot_id": "7338286299411103781",
-  "pc_version": "2.38.7",
+  "pc_version": "2.39.7",
+  "runtime_version": "3.48.1",
+  "version_code": "20800",
+  "chromium_version": "147.0.7727.149",
+  "sec_ch_ua": "\"Chromium\";v=\"147\", \"Not.A/Brand\";v=\"8\"",
+  "impersonate": "chrome146",
   "default_model": "deepseek-v4.1-flash",
   "proxy": "",
   "timeout": 300

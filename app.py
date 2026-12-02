@@ -25,10 +25,10 @@ import uuid
 from fastapi import FastAPI, Header, HTTPException, Request
 from fastapi.responses import JSONResponse, StreamingResponse
 
-from doubao_client import DoubaoClient, DoubaoError, REASONING_MAP
+from doubao_client import DoubaoError, FailoverClient, REASONING_MAP, prepend
 
 app = FastAPI(title="DoubaoWork 2API", version="1.0.0")
-client = DoubaoClient()
+client = FailoverClient()
 API_KEY = os.environ.get("DOUBAO2API_KEY", "")
 
 
@@ -116,7 +116,8 @@ async def chat_completions(request: Request, authorization: str | None = Header(
         try:
             content, reasoning, out_conv = await client.chat(text, model, level, conv_id)
         except DoubaoError as e:
-            raise HTTPException(status_code=502, detail=str(e))
+            # 上游限流 → 429（调用方可退避重试），其余上游错误 → 502
+            raise HTTPException(status_code=429 if e.status == 429 else 502, detail=str(e))
         msg = {"role": "assistant", "content": content}
         if reasoning:
             msg["reasoning_content"] = reasoning
@@ -128,10 +129,16 @@ async def chat_completions(request: Request, authorization: str | None = Header(
             "conversation_id": out_conv,
         }
 
+    # 先取首个事件：出正文前上游就报错（如风控限流）时直接返回 HTTP 状态码，别让调用方拿到 200 + 错误文本
+    events = client.stream_chat(text, model, level, conv_id)
+    first_ev = await anext(events)
+    if first_ev["type"] == "error":
+        raise HTTPException(status_code=429 if first_ev.get("status") == 429 else 502, detail=first_ev["message"])
+
     async def gen():
         first = True
         try:
-            async for ev in client.stream_chat(text, model, level, conv_id):
+            async for ev in prepend(first_ev, events):
                 if ev["type"] in ("delta", "reasoning"):
                     delta = {"content": ev["text"]} if ev["type"] == "delta" else {"reasoning_content": ev["text"]}
                     if first:

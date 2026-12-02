@@ -23,6 +23,8 @@ python setup_auth.py doubaowork   # 或直接指定：doubaowork（豆包工作�
 脚本经 CDP 导出 Cookie、提取设备参数，生成 `cookies.json` 与 `config.json`（所选客户端没开调试端口时会自动重启该客户端）。`config.json` 里的 `client` 字段记录了凭据来源，Linux 上的服务据此使用对应的请求参数。
 
 > 这两个文件等同于登录凭据：只走加密通道（scp / sftp）传输，不要提交 Git、不要发给他人。仓库已在 `.gitignore` 中忽略它们。
+>
+> 备用凭据、限流冷却、Gotify 通知这类服务侧设置写在服务器上手写的 `settings.json`（见 [双凭据兜底与Gotify通知](2612/02双凭据兜底与Gotify通知.md)），脚本从不改它，所以这两个凭据文件可以随时整份覆盖。
 
 ## 2. 拷到 Linux
 
@@ -44,6 +46,7 @@ bash install_linux.sh
 - 指定 Python：`PYTHON=/path/to/python3.12 bash install_linux.sh`
 - 国内网络加速：`PIP_INDEX_URL=https://pypi.tuna.tsinghua.edu.cn/simple bash install_linux.sh`
 - Debian / Ubuntu 报 `ensurepip is not available`：先 `apt install python3-venv`。
+- 依赖里的 `curl_cffi`（用来复刻真实客户端的 TLS / HTTP2 指纹，必装）自带预编译 wheel，glibc ≥ 2.17（含 CentOS 7）的 x86_64 / aarch64 直接 `pip install` 即可，不需要编译器；pip 需 ≥ 19.3 才认 manylinux2014 的 wheel。服务器连不上 PyPI 时，在能联网的机器上 `pip download curl_cffi --only-binary=:all: --platform manylinux2014_x86_64 --python-version 3.12 -d wheels`，拷过去后 `pip install --no-index --find-links wheels curl_cffi`。
 
 **老系统（系统 Python < 3.10，如 CentOS 7）**：用 [python-build-standalone](https://github.com/astral-sh/python-build-standalone/releases) 提供一份独立 Python，不动系统 Python。下载最新发布里的 `cpython-3.12.*-x86_64-unknown-linux-gnu-install_only_stripped.tar.gz`（约 30 MB，需 glibc ≥ 2.17；该运行时在 CentOS 7 上实测可运行本项目），并按发布页的 `SHA256SUMS` 校验。GitHub 不通时可从镜像下载同名文件（如 `https://registry.npmmirror.com/-/binary/python-build-standalone/`）。然后：
 
@@ -121,8 +124,8 @@ journalctl -u doubao2api -f        # 只有请求行，不含凭据
 
 Cookie 有效期约 2 个月，接口报 401 / 登录错误时：
 
-1. Windows 上保持客户端已登录，运行 `python refresh_auth.py`（只刷新 `cookies.json`）。
-2. `scp cookies.json user@host:/path/to/doubao2api/` 覆盖 Linux 上的文件。
+1. Windows 上保持客户端已登录，运行 `python refresh_auth.py`（刷新 `cookies.json`，并把客户端当前的版本参数同步进本机 `config.json`；备用凭据加 `--out accounts/<名字>`）。
+2. `scp cookies.json config.json user@host:/path/to/doubao2api/` 整份覆盖 Linux 上的文件（备用凭据拷到服务器的 `accounts/<名字>/`）。`config.json` 要和 `cookies.json` 一起更新：里面的 `pc_version` / `runtime_version` / `version_code` / `chromium_version` / `sec_ch_ua` 随官方客户端自动升级而变，过期就会和真实客户端对不上（见 [请求保真度研究](2612/02请求保真度研究.md)）；`proxy` / `timeout` / `default_model` 也在这个文件里，服务器上改过的话覆盖前先对照。可选键 `impersonate`（缺省 `chrome146`）只在客户端升级 Chromium 大版本后才需要改，改前按研究文档的「复测方法」核对客户端指纹。
 3. 热加载（或重启服务）：`curl -X POST http://127.0.0.1:8000/admin/reload`（设置了 key 时加鉴权头）。
 
 ## 9. 常见问题
@@ -132,6 +135,7 @@ Cookie 有效期约 2 个月，接口报 401 / 登录错误时：
 | 导入报 `TypeError: unsupported operand type(s) for \|` | Python < 3.10，换用 ≥ 3.10（见第 3 节） |
 | 启动报 `cookies.json 缺少 sessionid` | 凭据缺失或无效，回到第 1 步重新生成 |
 | 接口 401 / 登录错误 | Cookie 过期，按第 8 节刷新 |
+| 接口返回 429（旧版本表现为 HTTP 200 但内容为空） | 上游风控限流（`710022004 rate limited`，要求图形验证码）。在登录同一账号的豆包客户端里发一条消息，弹出验证码后手动通过即可；服务日志会有 `[上游错误]` 行。调用方遇 429 应退避重试，不要连续猛重试。配置了备用凭据（`fallbacks`）会自动切换并经 Gotify 通知，见 [双凭据兜底与Gotify通知](2612/02双凭据兜底与Gotify通知.md) |
 | 担心服务器 IP 触发上游风控 | 服务器 IP 与你平时登录的 IP 不同，理论上可能被风控；国内机房实测可用，但样本有限、海外 IP 未测；使用风险自担（见 README 免责声明） |
 
 ## 安全提示
