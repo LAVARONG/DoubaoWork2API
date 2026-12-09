@@ -84,16 +84,32 @@ curl http://127.0.0.1:8000/v1/chat/completions \
 活动页「每日签到」已逆向（`setup_auth.py` 生成登录态后可用）：
 
 ```powershell
-python checkin.py           # 只查今日状态：是否已签 / 连签天数 / 累计额度
-python checkin.py --claim   # 未签到自动领取；已签到自动跳过（服务端幂等，不会重复发）
+python checkin.py                   # 只查今日状态：是否已签 / 连签天数 / 累计额度
+python checkin.py --claim           # 没签就领取：脚本自己给请求签名（a_bogus）后直接发，不开浏览器；已签自动跳过（2026-12-09 已在线验证能签上，见下方「签名」）
+python checkin.py --claim --browser # 没签就用真实 Chrome 在官方活动页里点一次（2026-12-06 实测能签上，已验证的兜底）；已签自动跳过，不启动浏览器
+python checkin.py --remind --notify # 只读：今天还没签到就经 Gotify 推送提醒（没装 Chrome 的机器上做兜底用）
+python checkin.py --claim --notify  # 同上；最终失败（含登录态失效）时经 Gotify 通知（settings.json 的 notify.gotify）
+python checkin.py --claim --notify-ok  # 由脚本领取成功时也推送一条（观察自动签到是否生效用）
+python checkin.py --claim --folder accounts/<名字>/  # 签另一个账号（备用凭据目录），默认签主账号
 ```
 
-接口：查状态 `POST /alice/ug/campaign/v3/detail/`，领取 `POST /alice/ug/campaign/landing/checkin`（`scene=pc_incentive_task_mvp_v3`）。奖励金额以服务端返回为准（活动文案称周一翻倍）。
+领取只试一次、不重试（失败的尝试可能让账号被短暂锁定，重试只会把锁续上）；领取接口报错后会再核对一次状态，真签上了按成功处理；失败时打印服务端返回和 `x-tt-logid`。`--no-token` 让签名领取不带 `msToken`（对照实验用）。
 
-每日自动领取（Windows 计划任务示例，每天 09:05 执行）：
+接口：查状态 `POST /alice/ug/campaign/v3/detail/`；领取 `POST /alice/ug/campaign/landing/checkin`，请求体 `{"scene": "pc_incentive_task_mvp_v3"}`（官方活动页「立即签到」按钮发的）。奖励金额以服务端返回为准（活动文案称周一翻倍）。
+
+**签名（2026-12-06 查明）**：官方页面的领取请求会被字节安全 SDK 自动加上 `msToken` 和 `a_bogus` 两个查询参数。不带签名直接发请求，领取接口一直返回 `710010702 系统错误`，而在真实 Chrome 里打开官方活动页点一次「立即签到」（同一份登录态）当场签上——根因是缺签名，不是服务端故障，也不是版本号 / 请求体 / 头的问题。`a_bogus` 的算法与抖音网页版是同一套，已在 `abogus.py` 里用纯 Python 实现，并与页面真实签名逐字段核对一致，所以 `--claim` 不开浏览器自己签名，服务器上也能跑。**服务端认脚本算的签名（2026-12-09 已在线验证）**：已签到的账号对任何请求都直接回幂等成功、不校验签名，只能在未签到的账号上验证；在两个未签到的账号上各验证了一次，用的是默认的匿名 `msToken`，详见 [docs/2612/09脚本签名在线验证.md](docs/2612/09脚本签名在线验证.md)；`--browser`（需要本机装有 Google Chrome 和 playwright：`pip install playwright`，用本机 Chrome；有头运行会弹出窗口约 20–30 秒）是已验证的兜底，只能放在装了 Chrome 的电脑上。另外，失败的领取尝试似乎会让账号被短暂锁定（约几十分钟到一两小时，期间连官方点击也失败，未完全证实），所以不要重试或高频运行。过程见 [docs/2612/04签到失败排查与重试通知.md](docs/2612/04签到失败排查与重试通知.md)、[docs/2612/06真实浏览器签到.md](docs/2612/06真实浏览器签到.md)、[docs/2612/07脚本签名a_bogus.md](docs/2612/07脚本签名a_bogus.md)。
+
+自动签到示例（Windows 计划任务，每天 09:05 一次，用已验证的浏览器方式；已签到的只查状态就跳过，不会弹浏览器）：
 
 ```powershell
-schtasks /Create /TN "DoubaoWorkCheckin" /SC DAILY /ST 09:05 /F /TR "\"<python路径>\" \"<本项目目录>\checkin.py\" --claim"
+schtasks /Create /TN "DoubaoWorkCheckin" /SC DAILY /ST 09:05 /F /TR "\"<python路径>\" \"<本项目目录>\checkin.py\" --claim --browser"
+```
+
+Linux 服务器的 crontab 示例（00:10 脚本签名直发一次；21:05 还没签到就推送提醒，只读，不发领取请求）：
+
+```bash
+10 0 * * * cd <项目目录> && <python路径> checkin.py --claim --notify-ok >> checkin.log 2>&1
+5 21 * * * cd <项目目录> && <python路径> checkin.py --remind --notify >> checkin.log 2>&1
 ```
 
 ## 登录态刷新
